@@ -2,7 +2,6 @@ import { supabase } from '@/lib/supabase/client'
 import {
   getImageUrl,
   requestR2Upload,
-  uploadToR2,
   deleteR2Object,
 } from '@/lib/r2'
 import type { ImagePreset } from '@/lib/r2'
@@ -135,17 +134,8 @@ function normalizeProjectRow(row: any): Project {
 }
 
 async function uploadProjectFile(projectId: string, file: File) {
-  // 1. Solicita ao Worker uma presigned URL (valida sessão server-side).
-  const { objectKey, uploadUrl } = await requestR2Upload(
-    projectId,
-    file.name,
-    file.type || 'application/octet-stream',
-  )
-
-  // 2. Faz o upload DIRETO ao R2 com a presigned URL (não passa pelo Worker).
-  await uploadToR2(uploadUrl, file)
-
-  // 3. Registra o object_key no banco quando o upload já foi confirmado.
+  // O Worker valida admin, projeto, tipo real e tamanho antes de gravar no R2.
+  const { objectKey } = await requestR2Upload(projectId, file)
   return { storagePath: objectKey, publicUrl: getPublicUrl(objectKey) }
 }
 

@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/AuthContext'
 export function AdminLogin() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { signIn, isAuthenticated, loading, error, setError } = useAuth()
+  const { signIn, isAdmin, loading, error, setError } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -15,10 +15,10 @@ export function AdminLogin() {
   const from = location.state?.from?.pathname || '/admin'
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAdmin) {
       navigate(from, { replace: true })
     }
-  }, [from, isAuthenticated, navigate])
+  }, [from, isAdmin, navigate])
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -28,7 +28,7 @@ export function AdminLogin() {
     try {
       const nextSession = await signIn(email.trim(), password)
       // Navigate based on the signIn result (single source of truth) instead
-      // of relying on the isAuthenticated effect, which can race with the
+      // of relying on the isAdmin effect, which can race with the
       // onAuthStateChange listener.
       if (nextSession?.user) {
         navigate(from, { replace: true })

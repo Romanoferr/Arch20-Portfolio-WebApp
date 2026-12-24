@@ -11,7 +11,7 @@ o site e o módulo Admin funcionais.
 ## Arquitetura resultante
 
 ```
-Admin → Cloudflare Worker (presigned URL, valida JWT) → R2 → Supabase metadata
+Admin → Cloudflare Worker (valida admin + arquivo) → R2 → Supabase metadata
 React → getImageUrl(objectKey) → R2/CDN → visitante
 ```
 
@@ -99,7 +99,8 @@ Somente após validação completa:
 
 - As chaves R2 (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) **nunca** no
   frontend. Vivem apenas no Worker/secrets do Cloudflare.
-- O Worker valida o JWT Supabase (Bearer) antes de gerar presigned URLs.
+- O Worker valida o JWT Supabase (Bearer) e exige `app_metadata.role = "admin"`.
+- O upload passa pelo Worker, que valida magic bytes e tamanho antes de gravar.
 - URLs públicas do R2 expõem somente imagem (bucket público).
 - Não são colocadas credenciais em `src/` com prefixo `VITE_`.
 
@@ -114,5 +115,5 @@ Somente após validação completa:
 | `R2_ACCESS_KEY_ID` | server-side | Access Key R2 |
 | `R2_SECRET_ACCESS_KEY` | server-side | Secret Key R2 |
 | `R2_BUCKET_NAME` | server-side | Nome do bucket |
-| `SUPABASE_JWT_SECRET` | server-side | Para validar JWT no Worker |
+| `SUPABASE_ANON_KEY` | Worker (secret) | Consulta do projeto com o JWT do admin |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | server-side | Scripts/migração |

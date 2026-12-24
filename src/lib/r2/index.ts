@@ -11,7 +11,6 @@ import { r2DeleteEndpoint, r2UploadEndpoint, getImageUrl } from './config'
 
 export interface R2UploadResult {
   objectKey: string
-  uploadUrl: string
   publicUrl: string
 }
 
@@ -26,13 +25,15 @@ async function getAccessToken(): Promise<string | null> {
 }
 
 /**
- * Solicita ao Worker uma presigned URL para fazer upload direto ao R2.
- * Não envia o arquivo pelo Worker (evita o custo de egress/banda dupla).
+ * Envia o arquivo ao Worker, que valida autorização administrativa, projeto,
+ * tipo real, tamanho e caminho antes de gravar no R2.
+ *
+ * O arquivo NÃO é enviado diretamente pelo cliente ao R2: a validação de
+ * conteúdo e a assinatura precisam acontecer no servidor.
  */
 export async function requestR2Upload(
   projectId: string,
-  filename: string,
-  contentType: string,
+  file: File,
 ): Promise<R2UploadResult> {
   if (!r2UploadEndpoint) {
     throw new Error('Endpoint de upload R2 não configurado (VITE_R2_UPLOAD_ENDPOINT).')
@@ -43,42 +44,31 @@ export async function requestR2Upload(
     throw new Error('Sessão expirada. Faça login novamente.')
   }
 
+  const formData = new FormData()
+  formData.append('projectId', projectId)
+  formData.append('file', file)
+
   const response = await fetch(r2UploadEndpoint, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ projectId, filename, contentType }),
+    body: formData,
   })
 
   if (!response.ok) {
     const err = await response.json().catch(() => ({}))
-    throw new Error(err.error || `Falha ao solicitar upload (${response.status}).`)
+    throw new Error(err.error || `Falha ao enviar imagem (${response.status}).`)
   }
 
-  const data = (await response.json()) as { objectKey: string; uploadUrl: string }
+  const data = (await response.json()) as { objectKey?: string }
+  if (!data.objectKey) {
+    throw new Error('Resposta inválida do Worker de upload.')
+  }
+
   return {
     objectKey: data.objectKey,
-    uploadUrl: data.uploadUrl,
     publicUrl: getImageUrl(data.objectKey),
-  }
-}
-
-/**
- * Executa o upload do arquivo diretamente para R2 usando a presigned URL.
- */
-export async function uploadToR2(presignedUrl: string, file: File): Promise<void> {
-  const response = await fetch(presignedUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': file.type || 'application/octet-stream',
-    },
-    body: file,
-  })
-
-  if (!response.ok) {
-    throw new Error(`Falha ao enviar imagem ao R2 (${response.status}).`)
   }
 }
 

@@ -9,12 +9,17 @@ interface AuthContextValue {
   loading: boolean
   error: string | null
   isAuthenticated: boolean
+  isAdmin: boolean
   signIn: (email: string, password: string) => Promise<Session | null>
   signOut: () => Promise<void>
   setError: (value: string | null) => void
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
+
+function isAdminUser(user: User | null): boolean {
+  return user?.app_metadata?.role === 'admin'
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -37,8 +42,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return
         }
 
+        const currentUser = currentSession?.user ?? null
+
+        if (currentSession && !isAdminUser(currentUser)) {
+          await signOutService().catch(() => undefined)
+          setSession(null)
+          setUser(null)
+          setError('Acesso restrito a administradores.')
+          return
+        }
+
         setSession(currentSession)
-        setUser(currentSession?.user ?? null)
+        setUser(currentUser)
       } catch (authError) {
         if (!isMounted) {
           return
@@ -61,8 +76,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
 
+      const nextUser = nextSession?.user ?? null
+
+      if (nextSession && !isAdminUser(nextUser)) {
+        setSession(null)
+        setUser(null)
+        setError('Acesso restrito a administradores.')
+        setLoading(false)
+        void supabase.auth.signOut()
+        return
+      }
+
       setSession(nextSession)
-      setUser(nextSession?.user ?? null)
+      setUser(nextUser)
       setError(null)
       setLoading(false)
     })
@@ -80,8 +106,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const { session: nextSession } = await signInWithEmail(email, password)
+      const nextUser = nextSession?.user ?? null
+
+      if (!nextUser || !isAdminUser(nextUser)) {
+        await signOutService().catch(() => undefined)
+        throw new Error('Acesso restrito a administradores.')
+      }
+
       setSession(nextSession)
-      setUser(nextSession?.user ?? null)
+      setUser(nextUser)
       return nextSession
     } catch (authError) {
       setSession(null)
@@ -112,6 +145,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const isAdmin = isAdminUser(user)
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -119,11 +154,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       isAuthenticated: Boolean(user),
+      isAdmin,
       signIn,
       signOut,
       setError,
     }),
-    [session, user, loading, error],
+    [session, user, loading, error, isAdmin],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

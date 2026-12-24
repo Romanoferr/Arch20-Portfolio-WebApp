@@ -9,6 +9,11 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'worker-image-delivery/**/*.test.js', 'worker-analytics/**/*.test.js'],
+    include: [
+      'src/**/*.test.ts',
+      'worker/index.test.js',
+      'worker-image-delivery/**/*.test.js',
+      'worker-analytics/**/*.test.js',
+    ],
   },
 })

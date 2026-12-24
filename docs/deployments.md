@@ -14,19 +14,18 @@ wrangler secret put R2_ACCOUNT_ID
 wrangler secret put R2_ACCESS_KEY_ID
 wrangler secret put R2_SECRET_ACCESS_KEY
 wrangler secret put R2_BUCKET_NAME
-wrangler secret put SUPABASE_URL
-wrangler secret put SUPABASE_JWT_SECRET
+wrangler secret put SUPABASE_ANON_KEY
 wrangler deploy
 ```
 
 **Opção B — Dashboard:** colar `worker/index.js` no editor do Worker e
 adicionar as secrets em *Settings → Variables and Secrets*.
 
-### CORS / ALLOWED_ORIGIN
+### CORS / ALLOWED_ORIGINS
 
-Defina `ALLOWED_ORIGIN` (no `wrangler.jsonc` ou como secret) para o domínio do
-site, ex.: `https://brunacamara-arq.com.br`. Durante o desenvolvimento local,
-pode usar `http://localhost:5173`.
+Defina `ALLOWED_ORIGINS` (lista separada por vírgula, no `wrangler.jsonc` ou
+como secret) para os domínios do site, ex.:
+`https://brunacamara-arq.com.br,http://localhost:5173`.
 
 ## URL pública R2
 

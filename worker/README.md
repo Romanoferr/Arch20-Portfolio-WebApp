@@ -1,6 +1,6 @@
-# Worker Cloudflare — Capa segura para Cloudflare R2
+# Worker Cloudflare — operações administrativas no R2
 
-Este Worker é a **única** camada que tem acesso às credenciais R2
+Este Worker é a **única** camada com acesso às credenciais R2
 (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`). O frontend React **nunca** deve
 ter acesso a elas.
 
@@ -8,51 +8,77 @@ ter acesso a elas.
 
 | Método | Rota | Descrição |
 |---|---|---|
-| `POST` | `/api/upload` | Valida sessão Supabase e retorna uma presigned URL `PUT` para R2 |
-| `DELETE` | `/api/delete` | Valida sessão Supabase e elimina um objeto de R2 |
+| `POST` | `/api/upload` | Valida admin, projeto, arquivo e grava a imagem no R2 |
+| `DELETE` | `/api/delete` | Valida admin e caminho, e exclui uma imagem de projeto |
 
-## Variáveis de ambiente (secrets do Worker)
+O upload usa `multipart/form-data` com os campos `projectId` e `file`.
+O delete usa JSON `{ "objectKey": "projects/<uuid>/original/<uuid>.<ext>" }`.
 
-Defina como **secrets** no Cloudflare Dashboard ou via `wrangler secret put`:
+## Autorização
+
+- JWT do Supabase validado com JWKS público, algoritmo **ES256**, `issuer`,
+  `audience` e expiração.
+- Exige `app_metadata.role === "admin"` no JWT.
+- Um JWT válido de usuário comum recebe **403**.
+- Token ausente, inválido ou expirado recebe **401**.
+- `app_metadata` é controlado pelo servidor; `user_metadata` não é usado.
+- O Worker consulta o projeto no Supabase com o JWT do admin e a chave anon.
+  A RLS decide se o projeto existe e se o admin pode acessá-lo.
+
+## Validações de upload
+
+- `projectId` precisa ser UUID e existir/estar acessível ao admin.
+- Máximo de **15 MiB**.
+- Tipos reais aceitos por magic bytes: **JPEG, PNG, WebP e AVIF**.
+- O `Content-Type` e a extensão informados pelo cliente não são confiáveis.
+- A chave final é gerada no Worker:
+  `projects/<projectId>/original/<uuid>.<ext-canônica>`.
+- SVG, HTML, GIF e conteúdo desconhecido são rejeitados com **415**.
+- O arquivo passa pelo Worker; não há mais presigned PUT arbitrário.
+
+## Validações de delete
+
+- A `objectKey` precisa casar exatamente com
+  `projects/<uuid>/original/<uuid>.(jpg|jpeg|png|webp|avif)`.
+- `..`, barras extras, outros prefixos, query strings e extensões fora da
+  allowlist são rejeitados com **400**.
+- A exclusão não exige que o registro ainda exista no banco porque o fluxo
+  atual remove o registro antes de limpar o R2. O escopo é limitado ao prefixo
+  de imagens de projeto e exige admin.
+
+## Secrets e variáveis
+
+Configure como secrets no Cloudflare:
 
 ```bash
 wrangler secret put R2_ACCOUNT_ID
 wrangler secret put R2_ACCESS_KEY_ID
 wrangler secret put R2_SECRET_ACCESS_KEY
 wrangler secret put R2_BUCKET_NAME
-wrangler secret put SUPABASE_JWT_SECRET
+wrangler secret put SUPABASE_ANON_KEY
 ```
 
-A variável `ALLOWED_ORIGIN` é definida em `wrangler.jsonc` (origem permitida
-para CORS), mas pode ser sobrescrita como secret se preferir.
+`ALLOWED_ORIGINS` está em `wrangler.jsonc` e deve conter apenas as origens
+legítimas, separadas por vírgula. `SUPABASE_ANON_KEY` é a chave pública do
+projeto Supabase (a mesma de `VITE_SUPABASE_ANON_KEY`), usada somente para a
+consulta REST com o JWT do administrador. **Não use `service_role` aqui.**
 
-> **Nota:** `SUPABASE_URL` **não** é necessária no Worker. A validação do JWT é
-> feita localmente com `SUPABASE_JWT_SECRET` (HS256), sem chamar o Supabase.
+> `SUPABASE_JWT_SECRET` não é mais usado. A validação é feita via JWKS/ES256.
 
-## Fluxo de upload
+## Deploy
 
-```
-Admin (frontend)
-   → POST /api/upload  { projectId, filename, contentType }
-        (Authorization: Bearer <JWT Supabase>)
-   → Worker valida o JWT e retorna { objectKey, uploadUrl }
-   → Frontend faz PUT no R2 usando uploadUrl
-   → Se PUT OK → registra metadata no Supabase (project_images)
+```bash
+npm ci
+npx wrangler deploy
 ```
 
-## Fluxo de delete
+O deploy do Worker e o deploy do frontend devem ser coordenados: o frontend
+antigo envia JSON/presigned URL e não é compatível com o novo `/api/upload`
+multipart. O site público não depende desse endpoint; apenas o upload
+administrativo fica indisponível durante a janela de transição.
 
-```
-Admin (frontend)
-   → DELETE /api/delete  { objectKey }
-     (Authorization: Bearer <JWT Supabase>)
-   → Worker valida o JWT, gera presigned DELETE e remove o objeto no R2
-```
+## Respostas de erro
 
-## Segurança
-
-- **Nunca** exponha `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` ao cliente.
-- O Worker valida o **JWT de Supabase** (HS256) e a **expiração** antes de
-  conceder qualquer operação.
-- `SUPABASE_JWT_SECRET` deve ser o **JWT Secret** do Supabase (equivalenta à
-  chave que assina os tokens de sessão).
+As mensagens não incluem tokens, secrets, credenciais R2 ou detalhes internos.
+Falhas de R2/Supabase retornam erro genérico (`502`/`503`); autorização retorna
+`401`/`403`; validação retorna `400`/`413`/`415`.

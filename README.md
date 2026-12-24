@@ -46,7 +46,11 @@ VITE_SUPABASE_ANON_KEY=<sua-chave-publica>
    - http://localhost:5173/admin/login
    - https://<seu-dominio>/admin/login
 5. Crie o primeiro usuário administrativo em Authentication → Users.
-6. Acesse /admin/login para entrar.
+6. Em **App Metadata** desse usuário, defina `{"role":"admin"}`. Sem esse
+   claim, o painel nega o acesso.
+7. Desative **Allow new users to sign up** em Authentication → Providers → Email.
+8. Acesse /admin/login para entrar. Após alterar o metadata, saia e entre
+   novamente para atualizar o JWT.
 
 ## Persistência de projetos (Database + Storage)
 
@@ -55,16 +59,15 @@ e as imagens ficam no bucket público `project-images` do Storage.
 
 ### Configuração inicial (uma vez)
 
-Antes de usar o CRUD de projetos, execute a migration que cria as tabelas, índices,
-RLS, policies e o bucket:
+Antes de usar o CRUD de projetos, execute as migrations na ordem numérica
+(inclusive a `0005_security_admin_authorization.sql`):
 
-- **Opção A — SQL Editor:** abra o arquivo
-  `supabase/migrations/0001_projects.sql`, copie todo o conteúdo e cole no
-  **SQL Editor** do dashboard do Supabase, depois clique em **Run**.
+- **Opção A — SQL Editor:** abra cada arquivo de
+  `supabase/migrations/` em ordem, copie o conteúdo e clique em **Run**.
 - **Opção B — CLI:** com o Supabase CLI instalado e o projeto vinculado
   (`supabase link`), rode `supabase db push`.
 
-A migration cria:
+A migration `0001_projects.sql` cria:
 
 - Tabela `projects` (id uuid, slug, title, category, year, location, area,
   description, published, order, created_at, updated_at).
@@ -72,13 +75,14 @@ A migration cria:
   storage_path, is_cover, display_order, created_at).
 - Índices (slug único, published, order, project_id, uma capa por projeto).
 - Trigger de `updated_at`.
-- **RLS**: leitura pública; escrita (insert/update/delete) apenas para usuários
-  autenticados — em ambas as tabelas.
+- **RLS**: leitura pública somente de projetos publicados; escrita
+  (insert/update/delete) apenas para `app_metadata.role = "admin"`.
 - Bucket público `project-images` + policies de Storage (leitura pública;
-  upload/update/delete apenas autenticado).
+  escrita apenas para admin, no prefixo `projects/`).
 
 > **Importante:** nenhuma chave secreta (`service_role`) é usada no frontend.
-> Apenas a `anon key` pública é necessária.
+> Apenas a `anon key` pública é necessária. Consulte
+> `docs/security-admin.md` para a ordem de implantação e o rollback.
 
 ### Estrutura de armazenamento das imagens
 

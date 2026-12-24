@@ -18,8 +18,8 @@ React/Vite
     │      └── Authentication (Admin admin)
     │
     ├── Cloudflare Worker (capa segura)
-    │      ├── POST /api/upload   → presigned URL (valida JWT)
-    │      └── DELETE /api/delete → remove objeto (valida JWT)
+    │      ├── POST /api/upload   → valida admin/arquivo e grava no R2
+    │      └── DELETE /api/delete → valida admin/caminho e remove do R2
     │
     └── Cloudflare R2 (bucket público)
            └── projects/{projectId}/original/{uuid}.{ext}
@@ -31,8 +31,8 @@ React/Vite
 | Componente | Responsável por |
 |---|---|
 | Supabase PostgreSQL | `projects`, `project_images` (metadata), RLS |
-| Supabase Auth | Sessão de usuários administrativos |
-| Cloudflare Worker | Validação de sessão + geração de presigned URLs (upload/delete) |
+| Supabase Auth | Sessão + `app_metadata.role = "admin"` |
+| Cloudflare Worker | Validação de admin + tipo/tamanho/caminho (upload/delete) |
 | Cloudflare R2 | Armazenamento e entrega dos binários das imagens |
 
 ## Camada de abstração de URLs
@@ -77,12 +77,11 @@ sequenceDiagram
   participant R2 as Cloudflare R2
   participant S as Supabase
 
-  A->>W: POST /api/upload { projectId, filename, contentType }
-  Note over W: valida JWT Supabase
-  W->>R2: gera presigned URL PUT (SigV4)
-  W-->>A: { objectKey, uploadUrl }
-  A->>R2: PUT arquivo (upload direto)
-  R2-->>A: 200 OK
+  A->>W: POST /api/upload (multipart: projectId, file)
+  Note over W: valida JWT admin, projeto, magic bytes e tamanho
+  W->>R2: PutObject (chave gerada no servidor)
+  R2-->>W: 201/200
+  W-->>A: { objectKey }
   A->>S: INSERT project_images (storage_path = objectKey)
   S-->>A: registro criado
 ```
@@ -94,8 +93,9 @@ sequenceDiagram
 
 ```
 Admin → DELETE /api/delete { objectKey } (JWT)
-  → Worker valida sessão e remove objeto do R2
   → Supabase remove o registro em project_images
+  → Worker valida admin e caminho projects/<uuid>/original/...
+  → Worker remove objeto do R2 (best effort)
 ```
 
 ## Fluxo de leitura (público)
