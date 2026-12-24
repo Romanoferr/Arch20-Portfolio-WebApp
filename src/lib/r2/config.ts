@@ -80,7 +80,7 @@ export function getImageUrl(
  * (Compatível com a estrutura atual do bucket.)
  */
 export const HERO_OBJECT_KEYS = {
-  home: 'heroes/Cena_01_v.png',
+  home: 'heroes/Fachada_005_Copia.jpeg',
   sobre: 'heroes/4932a4d8-9ca4-47e9-bee4-52dffdb2b78b.png',
   sobrePerfil: 'heroes/IMG_2441.JPG',
   projetos: 'heroes/d2315cb1-68a0-4760-bf97-4249af291c99.png',
